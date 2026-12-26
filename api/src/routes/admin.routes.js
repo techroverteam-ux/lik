@@ -17,4 +17,12 @@ router.post('/moderation/reports/:reportId/action', requireAdmin('moderator'), v
 router.get('/moderation/users/:userId/verification-docs', requireAdmin('moderator'), validate(v.userIdParamSchema), ctrl.getVerificationDocs);
 router.post('/moderation/users/:userId/verification-decision', requireAdmin('moderator'), validate(v.verificationDecisionSchema), ctrl.decideVerification);
 
+router.get('/overview', requireAdmin('moderator'), ctrl.overview);
+router.get('/users', requireAdmin('moderator'), validate(v.membersQuerySchema), ctrl.listMembers);
+router.post('/users/:userId/status', requireAdmin('moderator'), validate(v.memberStatusSchema), ctrl.setMemberStatus);
+router.get('/moderation/verifications', requireAdmin('moderator'), ctrl.verificationQueue);
+router.get('/payments', requireAdmin('admin'), validate(v.pageQuerySchema), ctrl.listPayments);
+router.get('/settings', requireAdmin('admin'), ctrl.getSettings);
+router.put('/settings', requireAdmin('super_admin'), validate(v.settingsSchema), ctrl.saveSettings);
+
 module.exports = router;

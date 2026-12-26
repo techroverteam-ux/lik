@@ -1,0 +1,209 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Lik admin</title>
+<link rel="icon" type="image/png" href="favicon.png">
+<link href="https://fonts.googleapis.com/css2?family=Bodoni+Moda:wght@500&family=Manrope:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#100D10;--card:#191318;--ink:#F3EBDD;--mute:#b5a6a4;--line:#3a2a30;--wine:#35121F;--gold:#C6A36B;color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 Manrope,system-ui,sans-serif}
+h3{font-family:'Bodoni Moda',Didot,Georgia,serif;font-weight:500;font-size:1.4rem}
+header{background:var(--wine);color:var(--ink);position:sticky;top:0;z-index:2;padding:14px 20px;display:flex;gap:16px;align-items:center;flex-wrap:wrap}
+header b{font-weight:800;font-size:1.15rem}
+.mark{width:28px;height:20px}
+nav{display:flex;gap:4px;flex-wrap:wrap;flex:1}
+button{font:inherit;cursor:pointer;border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:8px;padding:6px 12px}
+nav button,header>button{background:none;border-color:transparent;color:#f3e9d8}
+nav button[aria-current=true]{border-color:var(--gold)}
+button.main{background:var(--gold);border-color:var(--gold);color:var(--bg);font-weight:700}
+button:hover{border-color:var(--gold)}
+:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+tbody tr:hover{background:#221a20}
+main{max-width:1000px;margin:auto;padding:20px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:12px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px}
+.card strong{display:block;font:500 34px 'Bodoni Moda',Georgia,serif;color:var(--gold)}
+.bar{height:10px;border-radius:5px;background:var(--gold);min-width:2px}
+.bars{display:grid;grid-template-columns:120px 1fr 50px;gap:10px;align-items:center}
+body.busy main{opacity:.55;transition:opacity .2s .15s}
+.scroll{overflow-x:auto}
+table{width:100%;border-collapse:collapse;background:var(--card)}
+th,td{text-align:left;padding:9px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+th{color:var(--mute);font-weight:600}
+td button{margin:0 4px 4px 0;padding:3px 9px}
+input,select,textarea{font:inherit;padding:8px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);max-width:100%}
+textarea{width:100%;min-height:110px}
+label{display:block;margin:14px 0 4px;font-weight:600}
+.row{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px}
+.mute{color:var(--mute)}
+#msg{color:var(--wine);min-height:1.5em}
+</style>
+</head>
+<body>
+<header><b style="display:flex;align-items:center;gap:8px"><svg class="mark" viewBox="170 236 692 500" aria-hidden="true"><g class="l"><circle cx="382" cy="450" r="210" fill="currentColor"/><path d="M382 450L411 658 512 734 613 658 648 450 512 286z" fill="currentColor"/></g><g class="r"><circle cx="649" cy="448" r="210" fill="#D1513B"/></g></svg>Lik admin</b><nav id="nav"></nav><button id="out" hidden>Sign out</button></header>
+<main><p id="msg" role="status"></p><div id="view"></div></main>
+<script>
+const $ = (id) => document.getElementById(id);
+let token = null;
+try { token = sessionStorage.getItem('lik-admin'); } catch {}
+
+// Everything is built with text nodes, so member-written text can't inject markup.
+function el(tag, props = {}, ...kids) {
+  const node = Object.assign(document.createElement(tag), props);
+  node.append(...kids.filter((k) => k !== null && k !== undefined));
+  return node;
+}
+const btn = (label, onclick, cls = '') => el('button', { textContent: label, className: cls, onclick: () => run(onclick) });
+const say = (text) => { $('msg').textContent = text; };
+const date = (d) => (d ? new Date(d).toLocaleDateString('en-IN') : '');
+
+async function api(path, method = 'GET', body) {
+  const res = await fetch('/api/v1/admin' + path, {
+    method,
+    headers: { 'content-type': 'application/json', ...(token ? { authorization: 'Bearer ' + token } : {}) },
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  const json = await res.json().catch(() => ({}));
+  if (res.status === 401 && path !== '/login') { signOut(); throw new Error('Your session ended. Sign in again.'); }
+  if (!res.ok) throw new Error(json.error?.message || 'Request failed (' + res.status + ')');
+  return json.data;
+}
+async function run(fn) { say(''); document.body.classList.add('busy'); try { await fn(); } catch (err) { say(err.message); } finally { document.body.classList.remove('busy'); } }
+function table(heads, rows) {
+  if (!rows.length) return el('p', { className: 'mute', textContent: 'Nothing here yet.' });
+  return el('div', { className: 'scroll' }, el('table', {},
+    el('thead', {}, el('tr', {}, ...heads.map((h) => el('th', { textContent: h })))),
+    el('tbody', {}, ...rows.map((r) => el('tr', {}, ...r.map((c) => el('td', {}, c)))))));
+}
+const show = (...nodes) => $('view').replaceChildren(...nodes);
+
+async function overview() {
+  const d = await api('/overview');
+  const names = { members: 'Members', verified: 'Verified', activeToday: 'Active in 24 h', matches: 'Matches', likes: 'Likes sent', gold: 'Gold members', openReports: 'Open reports', banned: 'Banned', companionMessages: 'Companion messages in 24 h' };
+  show(el('div', { className: 'grid' }, ...Object.entries(names).map(([k, label]) => el('div', { className: 'card' }, el('strong', { textContent: d.counts[k] }), label))),
+    el('h3', { textContent: 'Member funnel' }),
+    el('div', { className: 'card bars' }, ...[['Members', d.counts.members], ['Verified', d.counts.verified], ['Active in 24 h', d.counts.activeToday], ['Gold', d.counts.gold]].flatMap(([label, n]) => [
+      el('span', { textContent: label }), el('div', {}, el('div', { className: 'bar', style: 'width:' + (d.counts.members ? (100 * n) / d.counts.members : 0) + '%' })), el('span', { textContent: n })])),
+    el('h3', { textContent: 'Connections' }),
+    table(['Service', 'Status'], Object.entries(d.integrations).map(([k, on]) => [k, on ? 'Configured' : 'Not configured'])),
+    el('h3', { textContent: 'Not built yet' }),
+    el('p', { className: 'mute', textContent: 'Voice conversations, compatibility explanations and the conversation coach from the product brief have no backend yet, so there is nothing to manage here.' }));
+}
+
+async function members(q = '', status = '', page = 1) {
+  const d = await api('/users?' + new URLSearchParams({ page, ...(q && { q }), ...(status && { status }) }));
+  const search = el('input', { id: 'q', placeholder: 'Name or city', value: q });
+  const filter = el('select', { id: 'st' }, ...['', 'active', 'shadow_banned', 'banned', 'deleted'].map((s) => el('option', { value: s, textContent: s || 'All statuses' })));
+  filter.value = status;
+  const set = (m, s) => async () => {
+    if (!confirm((s === 'active' ? 'Restore ' : s === 'banned' ? 'Ban ' : 'Hide ') + (m.name || 'this member') + '?')) return;
+    await api('/users/' + m.id + '/status', 'POST', { status: s });
+    await members(q, status, page);
+  };
+  show(el('div', { className: 'row' }, search, filter, btn('Search', () => members(search.value.trim(), filter.value))),
+    table(['Name', 'City', 'Plan', 'Verified', 'Status', 'Joined', 'Actions'], d.items.map((m) => [
+      m.name || '(no name)', m.city || '', m.subscriptionPlan, m.verified ? 'Yes' : 'No', m.status, date(m.createdAt),
+      el('div', {}, m.status !== 'active' ? btn('Restore', set(m, 'active')) : null,
+        m.status === 'active' ? btn('Hide', set(m, 'shadow_banned')) : null,
+        m.status !== 'banned' ? btn('Ban', set(m, 'banned')) : null),
+    ])),
+    el('div', { className: 'row' }, page > 1 ? btn('Previous', () => members(q, status, page - 1)) : null,
+      el('span', { className: 'mute', textContent: d.total + ' members' }),
+      page * d.pageSize < d.total ? btn('Next', () => members(q, status, page + 1)) : null));
+}
+
+async function verification() {
+  const { queue } = await api('/moderation/verifications');
+  const decide = (m, kind, approve) => async () => {
+    await api('/moderation/users/' + m.id + '/verification-decision', 'POST', { kind, approve });
+    await verification();
+  };
+  const docs = (m) => async () => {
+    const d = await api('/moderation/users/' + m.id + '/verification-docs');
+    const link = (label, url) => (url ? el('a', { href: url, target: '_blank', rel: 'noopener', textContent: label }) : el('span', { textContent: label + ': none' }));
+    say('');
+    $('msg').append((d.name || 'Member') + ': ', link('selfie', d.selfieCheck.url), ' · ', link('ID document', d.idCheck.url));
+  };
+  show(table(['Name', 'Selfie', 'ID', 'Actions'], queue.map((m) => [
+    m.name || '(no name)', m.selfieStatus, m.idStatus,
+    el('div', {}, btn('View documents', docs(m)),
+      ...['selfie', 'id'].filter((k) => m[k + 'Status'] === 'pending').flatMap((k) => [btn('Approve ' + k, decide(m, k, true)), btn('Reject ' + k, decide(m, k, false))])),
+  ])));
+}
+
+async function reports() {
+  const { queue } = await api('/moderation/queue');
+  const act = (r, action) => async () => {
+    if (action !== 'dismiss' && !confirm(action.replace('_', ' ') + ': ' + (r.reportedUser.name || 'member') + '?')) return;
+    await api('/moderation/reports/' + r.id + '/action', 'POST', { action });
+    await reports();
+  };
+  show(table(['Severity', 'Reported', 'By', 'Reason', 'Actions'], queue.map((r) => [
+    r.severity, r.reportedUser.name || '', r.reporter.name || '', r.reason + (r.note ? ': ' + r.note : ''),
+    el('div', {}, ...[['warn', 'Warn'], ['shadow_ban', 'Hide'], ['ban', 'Ban'], ['dismiss', 'Dismiss']].map(([a, l]) => btn(l, act(r, a)))),
+  ])));
+}
+
+async function payments(page = 1) {
+  const d = await api('/payments?page=' + page);
+  show(table(['Date', 'Member', 'Plan', 'Amount', 'Status'], d.items.map((p) => [date(p.createdAt), p.user?.name || '', p.plan, p.currency + ' ' + (p.amountPaise / 100).toFixed(2), p.status])),
+    el('div', { className: 'row' }, page > 1 ? btn('Previous', () => payments(page - 1)) : null, page * d.pageSize < d.total ? btn('Next', () => payments(page + 1)) : null));
+}
+
+async function settings() {
+  const { settings: s } = await api('/settings');
+  const on = el('input', { type: 'checkbox', id: 'on', checked: s.companionEnabled });
+  const guide = el('textarea', { id: 'guide', maxLength: 1500, value: s.companionGuidance });
+  const likes = el('input', { type: 'number', id: 'likes', min: 1, max: 500, value: s.freeDailyLikes });
+  show(el('div', { className: 'card' },
+    el('h3', { textContent: 'AI companion' }),
+    el('label', {}, on, ' Companion is available to members'),
+    el('label', { htmlFor: 'guide', textContent: 'Extra guidance for the companion' }), guide,
+    el('h3', { textContent: 'Matching' }),
+    el('label', { htmlFor: 'likes', textContent: 'Free likes per day' }), likes,
+    el('p', {}, btn('Save settings', async () => {
+      await api('/settings', 'PUT', { companionEnabled: on.checked, companionGuidance: guide.value, freeDailyLikes: Number(likes.value) });
+      say('Saved.');
+    }, 'main'))));
+}
+
+const TABS = { Overview: overview, Members: () => members(), Verification: verification, Reports: reports, Payments: () => payments(), Settings: settings };
+function open(name) {
+  [...$('nav').children].forEach((b) => b.setAttribute('aria-current', b.textContent === name));
+  return TABS[name]();
+}
+function signIn() {
+  const email = el('input', { id: 'email', type: 'email', required: true, autocomplete: 'username' });
+  const pass = el('input', { id: 'password', type: 'password', required: true, autocomplete: 'current-password' });
+  const form = el('form', { className: 'card' }, el('label', { htmlFor: 'email', textContent: 'Email' }), email,
+    el('label', { htmlFor: 'password', textContent: 'Password' }), pass, el('p', {}, el('button', { className: 'main', textContent: 'Sign in' })));
+  form.onsubmit = (e) => {
+    e.preventDefault();
+    run(async () => {
+      const d = await api('/login', 'POST', { email: email.value, password: pass.value });
+      token = d.accessToken;
+      try { sessionStorage.setItem('lik-admin', token); } catch {}
+      start();
+    });
+  };
+  show(form);
+}
+function signOut() {
+  token = null;
+  try { sessionStorage.removeItem('lik-admin'); } catch {}
+  $('nav').replaceChildren(); $('out').hidden = true; signIn();
+}
+function start() {
+  $('nav').replaceChildren(...Object.keys(TABS).map((n) => btn(n, () => open(n))));
+  $('out').hidden = false;
+  run(() => open('Overview'));
+}
+$('out').onclick = signOut;
+if (token) start(); else signIn();
+</script>
+</body>
+</html>

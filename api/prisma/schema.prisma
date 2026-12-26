@@ -415,3 +415,12 @@ model Subscription {
   @@index([userId])
   @@map("subscriptions")
 }
+
+// Settings an admin can change at runtime (see src/services/settingsService.js).
+model AppSetting {
+  key       String   @id
+  value     Json
+  updatedAt DateTime @updatedAt
+
+  @@map("app_settings")
+}

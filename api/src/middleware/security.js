@@ -18,15 +18,14 @@ const helmetMiddleware = helmet({
  * allowed. Browser-based origins (admin panel, staging tools) are checked
  * against an allowlist so a random website can't call the API with a
  * user's cookies/token via their browser. */
-const corsMiddleware = cors({
-  origin(origin, callback) {
-    if (!origin) return callback(null, true); // native app / server-to-server / curl
-    if (!isProd) return callback(null, true); // permissive in dev
-    if (corsOrigins.includes(origin)) return callback(null, true);
-    return callback(new ApiError(403, 'Origin not allowed', { code: 'CORS_FORBIDDEN' }));
-  },
-  credentials: true,
-  maxAge: 600,
+const corsMiddleware = cors((req, callback) => {
+  const origin = req.get('origin');
+  // No Origin: native app / server-to-server. Same host: the /admin panel.
+  const sameHost = origin && origin.replace(/^https?:\/\//, '') === req.get('host');
+  if (!origin || !isProd || sameHost || corsOrigins.includes(origin)) {
+    return callback(null, { origin: true, credentials: true, maxAge: 600 });
+  }
+  return callback(new ApiError(403, 'Origin not allowed', { code: 'CORS_FORBIDDEN' }));
 });
 
 /** Prisma sends every value as a bound parameter, so SQL injection via

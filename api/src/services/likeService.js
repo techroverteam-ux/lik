@@ -4,6 +4,7 @@ const { prisma } = require('../config/db');
 const { ApiError } = require('../utils/apiResponse');
 const { sortedPair, buildPairKey } = require('../utils/match');
 const { toPublicProfile, PROFILE_INCLUDE } = require('./profileService');
+const { getSettings } = require('./settingsService');
 const notificationService = require('./notificationService');
 const { emitToUser } = require('../sockets/io');
 
@@ -24,7 +25,7 @@ function isGoldActive(user) {
  * simultaneous swipes can never both read "9 used" and both pass. Returns the
  * new count, or throws OUT_OF_LIKES when the row didn't qualify.
  */
-async function consumeDailyLike(tx, userId) {
+async function consumeDailyLike(tx, userId, limit = FREE_DAILY_LIKE_LIMIT) {
   const rows = await tx.$queryRaw`
     UPDATE "users"
     SET
@@ -39,7 +40,7 @@ async function consumeDailyLike(tx, userId) {
     WHERE "id" = ${userId}
       AND (
         "dailyLikeResetAt" <= NOW() - INTERVAL '24 hours'
-        OR "dailyLikeCount" < ${FREE_DAILY_LIKE_LIMIT}
+        OR "dailyLikeCount" < ${limit}
       )
     RETURNING "dailyLikeCount"`;
   if (rows.length === 0) {
@@ -70,9 +71,11 @@ async function recordSwipe(fromUserId, toUserId, action) {
 
   const isPositive = action === 'like' || action === 'superlike';
 
+  const { freeDailyLikes } = await getSettings();
+
   try {
     await prisma.$transaction(async (tx) => {
-      if (isPositive && !isGoldActive(fromUser)) await consumeDailyLike(tx, fromUserId);
+      if (isPositive && !isGoldActive(fromUser)) await consumeDailyLike(tx, fromUserId, freeDailyLikes);
       await tx.like.create({ data: { fromUserId, toUserId, action } });
     });
   } catch (err) {

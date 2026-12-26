@@ -1,6 +1,8 @@
 'use strict';
 
 const moderationService = require('../services/moderationService');
+const adminService = require('../services/adminService');
+const settingsService = require('../services/settingsService');
 const { prisma } = require('../config/db');
 const { ok } = require('../utils/apiResponse');
 
@@ -41,4 +43,15 @@ async function stats(req, res) {
   return ok(res, { total, verified, banned, activeToday });
 }
 
-module.exports = { login, getQueue, actionReport, getVerificationDocs, decideVerification, stats };
+const overview = async (req, res) => ok(res, { counts: await adminService.overview(), integrations: adminService.integrations() });
+const listMembers = async (req, res) => ok(res, await adminService.listMembers(req.query));
+const setMemberStatus = async (req, res) => ok(res, { member: await adminService.setMemberStatus(req.params.userId, req.body.status) });
+const verificationQueue = async (req, res) => ok(res, { queue: await adminService.verificationQueue() });
+const listPayments = async (req, res) => ok(res, await adminService.listPayments(req.query));
+const getSettings = async (req, res) => ok(res, { settings: await settingsService.getSettings() });
+const saveSettings = async (req, res) => ok(res, { settings: await settingsService.saveSettings(req.body) });
+
+module.exports = {
+  login, getQueue, actionReport, getVerificationDocs, decideVerification, stats,
+  overview, listMembers, setMemberStatus, verificationQueue, listPayments, getSettings, saveSettings,
+};

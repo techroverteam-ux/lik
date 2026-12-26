@@ -50,6 +50,10 @@ app.get('/health', (req, res) => ok(res, { status: 'ok', env: env.NODE_ENV, time
 
 app.get('/downloadapp', (req, res) => res.sendFile(path.join(__dirname, '../public/downloadapp.html')));
 
+app.get('/', (req, res) => res.sendFile(path.join(__dirname, '../public/index.html')));
+app.get('/favicon.png', (req, res) => res.sendFile(path.join(__dirname, '../public/favicon.png')));
+app.get('/admin', (req, res) => res.sendFile(path.join(__dirname, '../public/admin.html')));
+
 // Vercel Cron calls this; long-running hosts use node-cron (src/jobs) instead.
 app.get('/cron/maintenance', async (req, res) => {
   const secret = process.env.CRON_SECRET;

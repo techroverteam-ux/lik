@@ -3,10 +3,11 @@
 const { env } = require('../config');
 const { ApiError } = require('../utils/apiResponse');
 const { prisma } = require('../config/db');
+const { getSettings } = require('./settingsService');
 
-const SYSTEM_PROMPT = `You are Saathi, a warm, practical dating and matchmaking companion inside the Lik app (India, marriage-minded dating). Help the user write better bios and prompts, plan first dates in their city, think through compatibility questions, and navigate conversations with matches — including Kundli/family expectations where relevant. Keep replies concise (2-4 short paragraphs or a short list), warm, and specific to what they asked. Never give legal, medical, or financial advice beyond general pointers, and never impersonate a real person.`;
+const SYSTEM_PROMPT = `You are Saathi, a warm, practical dating and matchmaking companion inside the Lik app (India, marriage-minded dating). Help the user write better bios and prompts, plan first dates in their city, think through compatibility questions, and navigate conversations with matches — including Kundli/family expectations where relevant. Keep replies concise (2-4 short paragraphs or a short list), warm, and specific to what they asked. Never give legal, medical, or financial advice beyond general pointers, and never impersonate a real person. Be open that you are an AI. Never claim to read minds or diagnose psychological conditions, never encourage dependence on you, and never help pressure or manipulate anyone.`;
 
-async function callAnthropic(messages) {
+async function callAnthropic(messages, system) {
   const res = await fetch('https://api.anthropic.com/v1/messages', {
     method: 'POST',
     headers: {
@@ -17,7 +18,7 @@ async function callAnthropic(messages) {
     body: JSON.stringify({
       model: env.SAATHI_ANTHROPIC_MODEL,
       max_tokens: 600,
-      system: SYSTEM_PROMPT,
+      system,
       messages: messages.map((m) => ({ role: m.role, content: m.text })),
     }),
   });
@@ -26,14 +27,14 @@ async function callAnthropic(messages) {
   return data.content?.[0]?.text || '';
 }
 
-async function callOpenAI(messages) {
+async function callOpenAI(messages, system) {
   const res = await fetch('https://api.openai.com/v1/chat/completions', {
     method: 'POST',
     headers: { Authorization: `Bearer ${env.OPENAI_API_KEY}`, 'Content-Type': 'application/json' },
     body: JSON.stringify({
       model: 'gpt-4o-mini',
       max_tokens: 600,
-      messages: [{ role: 'system', content: SYSTEM_PROMPT }, ...messages.map((m) => ({ role: m.role, content: m.text }))],
+      messages: [{ role: 'system', content: system }, ...messages.map((m) => ({ role: m.role, content: m.text }))],
     }),
   });
   if (!res.ok) throw new Error(`OpenAI request failed: ${res.status}`);
@@ -45,6 +46,12 @@ async function sendMessage(userId, { text, voiceInput = false }) {
   if (env.SAATHI_PROVIDER === 'disabled') {
     throw new ApiError(503, 'Saathi is not enabled on this server yet', { code: 'SAATHI_DISABLED' });
   }
+
+  const settings = await getSettings();
+  if (!settings.companionEnabled) {
+    throw new ApiError(503, 'Saathi is paused right now', { code: 'SAATHI_DISABLED' });
+  }
+  const system = settings.companionGuidance ? `${SYSTEM_PROMPT}\n\n${settings.companionGuidance}` : SYSTEM_PROMPT;
 
   // Bounded context window: the last 19 stored turns + this new message.
   const history = await prisma.saathiMessage.findMany({
@@ -58,7 +65,7 @@ async function sendMessage(userId, { text, voiceInput = false }) {
   let replyText;
   try {
     replyText =
-      env.SAATHI_PROVIDER === 'openai' ? await callOpenAI(recentContext) : await callAnthropic(recentContext);
+      env.SAATHI_PROVIDER === 'openai' ? await callOpenAI(recentContext, system) : await callAnthropic(recentContext, system);
   } catch (err) {
     throw new ApiError(502, 'Saathi is having trouble responding right now — try again in a moment.', {
       code: 'SAATHI_PROVIDER_ERROR',

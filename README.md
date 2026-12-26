@@ -12,4 +12,7 @@
 Project root directory is `api/`. Add the variables from `api/.env.example` in Project Settings, then redeploy.
 Set `NODE_ENV=production` and a `CRON_SECRET`. Do not set `OTP_DEV_BYPASS_CODE` in production.
 
-Download page: `/downloadapp`
+Pages: `/` website, `/downloadapp`, `/admin` admin panel.
+
+Before using admin Settings, apply the new migration once: `cd api && npm run db:migrate` (needs `DIRECT_URL`).
+The first admin account comes from `npm run seed` using `ADMIN_BOOTSTRAP_EMAIL` / `ADMIN_BOOTSTRAP_PASSWORD`.
