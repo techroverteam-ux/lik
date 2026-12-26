@@ -18,7 +18,8 @@
     "db:migrate:dev": "prisma migrate dev",
     "db:studio": "prisma studio",
     "seed:demo": "node scripts/seed.js --demo",
-    "postinstall": "prisma generate"
+    "postinstall": "prisma generate",
+    "vercel-build": "if [ \"$VERCEL_ENV\" = \"production\" ]; then prisma migrate deploy; fi"
   },
   "dependencies": {
     "@prisma/adapter-pg": "7.10.1",
