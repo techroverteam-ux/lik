@@ -1,0 +1,417 @@
+// Lik — Neon Postgres schema (Prisma).
+//
+// DATABASE_URL  = Neon *pooled* connection string (host contains "-pooler"),
+//                 used by the running API.
+// DIRECT_URL    = Neon *direct* connection string, used only by
+//                 `prisma migrate` (migrations can't run through PgBouncer).
+//
+// Enum-like columns (gender, intent, status, ...) are plain text, validated
+// by zod in src/validators and listed in src/constants — several values
+// contain spaces ("Marriage-minded", "Never married") which native Postgres
+// enums via Prisma can't express cleanly.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+model User {
+  id String @id @default(cuid())
+
+  // --- Identity / auth (phone is AES-256-GCM encrypted; phoneHash is an
+  //     HMAC blind index used for lookup — see src/utils/crypto.js) ---
+  phoneEncrypted String
+  phoneHash      String @unique
+  countryCode    String @default("+91")
+
+  // --- Basics ---
+  name   String?
+  dob    DateTime?
+  gender String?
+  showMe String    @default("Everyone")
+
+  // --- Location ---
+  city String?
+  area String?
+  lat  Float?
+  lng  Float?
+
+  // --- Profile ---
+  bio                    String?
+  work                   String?
+  profileVideoUrl        String?
+  profileVideoPathname   String?
+  profileVideoUploadedAt DateTime?
+  prompts                Json     @default("[]") // [{ question, answer }]
+  lifestyle              Json     @default("{}") // { profession, smoking, drinking, diet, marital, children }
+  intent                 String   @default("Marriage-minded")
+  preferences            Json     @default("{\"ageMin\":21,\"ageMax\":40,\"distanceKm\":25,\"intent\":[]}")
+
+  // --- Verification / trust & safety ---
+  onboardingStep String    @default("mobile_number")
+  verified       Boolean   @default(false)
+  kycConsent     Boolean   @default(false)
+  kycConsentAt   DateTime?
+
+  selfieStatus        String    @default("unverified")
+  selfieMatchScore    Float?
+  selfieBlobUrl       String? // private blob — hidden by default (see src/config/db.js omit)
+  selfieBlobPathname  String?
+  selfieCheckedAt     DateTime?
+
+  idStatus                String    @default("unverified")
+  idDocumentType          String?
+  idDocumentNumberEncrypted String? // hidden by default
+  idDocumentBlobUrl       String? // hidden by default
+  idDocumentBlobPathname  String? // hidden by default
+  idCheckedAt             DateTime?
+
+  // --- Monetization ---
+  subscriptionPlan      String    @default("free")
+  subscriptionExpiresAt DateTime?
+  dailyLikeCount        Int       @default(0)
+  dailyLikeResetAt      DateTime  @default(now())
+
+  // --- Growth ---
+  referralCode String? @unique
+  referredById String?
+  referredBy   User?   @relation("UserReferrals", fields: [referredById], references: [id], onDelete: SetNull)
+  referredUsers User[] @relation("UserReferrals")
+
+  // --- Push / account state ---
+  fcmTokens    String[]  @default([])
+  status       String    @default("active") // active | shadow_banned | banned | deleted
+  lastActiveAt DateTime  @default(now())
+  deletedAt    DateTime?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  photos             Photo[]
+  kundliProfile      KundliProfile?
+  likesSent          Like[]              @relation("LikesSent")
+  likesReceived      Like[]              @relation("LikesReceived")
+  matchesAsA         Match[]             @relation("MatchUserA")
+  matchesAsB         Match[]             @relation("MatchUserB")
+  messages           Message[]
+  notifications      Notification[]
+  refreshTokens      RefreshToken[]
+  reportsFiled       Report[]            @relation("ReportsFiled")
+  reportsAgainst     Report[]            @relation("ReportsAgainst")
+  blocksMade         SafetyBlock[]       @relation("BlocksMade")
+  blockedBy          SafetyBlock[]       @relation("BlockedBy")
+  stories            Story[]
+  storyViews         StoryView[]
+  saathiMessages     SaathiMessage[]
+  subscriptions      Subscription[]
+  payments           Payment[]
+  referralsSent      Referral[]          @relation("ReferralInviter")
+  referralsReceived  Referral[]          @relation("ReferralInvitee")
+
+  @@index([city, gender, status])
+  @@index([lat, lng])
+  @@index([createdAt])
+  @@map("users")
+}
+
+model Photo {
+  id           String   @id @default(cuid())
+  userId       String
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  url          String
+  blobPathname String
+  isPrimary    Boolean  @default(false)
+  order        Int      @default(0)
+  uploadedAt   DateTime @default(now())
+
+  @@index([userId, order])
+  @@map("photos")
+}
+
+model AdminUser {
+  id           String    @id @default(cuid())
+  name         String
+  email        String    @unique
+  passwordHash String // hidden by default
+  role         String    @default("moderator")
+  active       Boolean   @default(true)
+  lastLoginAt  DateTime?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  reviewedReports Report[]
+
+  @@map("admin_users")
+}
+
+model KundliProfile {
+  id            String   @id @default(cuid())
+  userId        String   @unique
+  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  dob           DateTime
+  timeOfBirth   String // "HH:mm"
+  placeOfBirth  Json // { label, lat, lng, timezone }
+  ayanamsa      String   @default("lahiri")
+  moonLongitude Float
+  sunLongitude  Float
+  moonRashi     Int
+  moonRashiName String
+  nakshatra     Int
+  nakshatraName String
+  nakshatraPada Int
+  computedAt    DateTime @default(now())
+  engineVersion String   @default("1.0.0")
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@map("kundli_profiles")
+}
+
+model Like {
+  id         String   @id @default(cuid())
+  fromUserId String
+  toUserId   String
+  fromUser   User     @relation("LikesSent", fields: [fromUserId], references: [id], onDelete: Cascade)
+  toUser     User     @relation("LikesReceived", fields: [toUserId], references: [id], onDelete: Cascade)
+  action     String // like | superlike | pass
+  createdAt  DateTime @default(now())
+
+  @@unique([fromUserId, toUserId])
+  @@index([toUserId, action, createdAt(sort: Desc)])
+  @@map("likes")
+}
+
+/// userAId/userBId are stored sorted (A < B) and pairKey = "A_B" is unique,
+/// so two people swiping at the same moment can never create two matches.
+model Match {
+  id            String    @id @default(cuid())
+  userAId       String
+  userBId       String
+  userA         User      @relation("MatchUserA", fields: [userAId], references: [id], onDelete: Cascade)
+  userB         User      @relation("MatchUserB", fields: [userBId], references: [id], onDelete: Cascade)
+  pairKey       String    @unique
+  status        String    @default("active") // active | unmatched | blocked
+  unmatchedById String?
+  matchedAt     DateTime  @default(now())
+  lastMessageAt DateTime?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  messages Message[]
+
+  @@index([userAId, status])
+  @@index([userBId, status])
+  @@map("matches")
+}
+
+model Message {
+  id                 String    @id @default(cuid())
+  matchId            String
+  match              Match     @relation(fields: [matchId], references: [id], onDelete: Cascade)
+  senderId           String
+  sender             User      @relation(fields: [senderId], references: [id], onDelete: Cascade)
+  type               String    @default("text")
+  text               String?
+  mediaUrl           String?
+  mediaBlobPathname  String?
+  readAt             DateTime?
+  deliveredAt        DateTime?
+  deletedForSender   Boolean   @default(false)
+  deletedForEveryone Boolean   @default(false)
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
+
+  @@index([matchId, createdAt(sort: Desc)])
+  @@map("messages")
+}
+
+model Notification {
+  id        String    @id @default(cuid())
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  icon      String    @default("bell")
+  title     String
+  body      String?
+  data      Json?
+  readAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([userId, createdAt(sort: Desc)])
+  @@map("notifications")
+}
+
+/// Expired rows are purged by the cleanup job (src/jobs) — Postgres has no
+/// TTL index, so expiry is also checked in every query.
+model OtpSession {
+  id        String   @id @default(cuid())
+  phoneHash String
+  codeHash  String // hidden by default
+  purpose   String   @default("login")
+  attempts  Int      @default(0)
+  consumed  Boolean  @default(false)
+  ip        String?
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+
+  @@index([phoneHash, createdAt(sort: Desc)])
+  @@index([expiresAt])
+  @@map("otp_sessions")
+}
+
+model Payment {
+  id                String   @id @default(cuid())
+  userId            String
+  user              User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  provider          String   @default("razorpay")
+  providerOrderId   String   @unique
+  providerPaymentId String?
+  amountPaise       Int
+  currency          String   @default("INR")
+  plan              String
+  status            String   @default("created")
+  rawWebhookEvent   Json? // hidden by default
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  subscription Subscription?
+
+  @@index([userId])
+  @@map("payments")
+}
+
+model Referral {
+  id               String   @id @default(cuid())
+  inviterId        String
+  inviter          User     @relation("ReferralInviter", fields: [inviterId], references: [id], onDelete: Cascade)
+  inviteePhoneHash String?
+  inviteeId        String?
+  invitee          User?    @relation("ReferralInvitee", fields: [inviteeId], references: [id], onDelete: SetNull)
+  status           String   @default("invited") // invited | signed_up | verified
+  rewardGranted    Boolean  @default(false)
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  @@unique([inviterId, inviteePhoneHash])
+  @@unique([inviterId, inviteeId])
+  @@index([inviteePhoneHash])
+  @@map("referrals")
+}
+
+model RefreshToken {
+  id           String    @id @default(cuid())
+  userId       String
+  user         User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tokenHash    String    @unique
+  jti          String
+  deviceInfo   Json      @default("{}")
+  revoked      Boolean   @default(false)
+  revokedAt    DateTime?
+  replacedByJti String?
+  expiresAt    DateTime
+  createdAt    DateTime  @default(now())
+
+  @@index([userId, revoked])
+  @@index([jti])
+  @@index([expiresAt])
+  @@map("refresh_tokens")
+}
+
+model Report {
+  id                    String     @id @default(cuid())
+  reporterId            String
+  reporter              User       @relation("ReportsFiled", fields: [reporterId], references: [id], onDelete: Cascade)
+  reportedUserId        String
+  reportedUser          User       @relation("ReportsAgainst", fields: [reportedUserId], references: [id], onDelete: Cascade)
+  reason                String
+  details               String?
+  evidenceBlobPathnames String[]   @default([])
+  severity              String     @default("LOW")
+  status                String     @default("open")
+  reviewedById          String?
+  reviewedBy            AdminUser? @relation(fields: [reviewedById], references: [id], onDelete: SetNull)
+  reviewedAt            DateTime?
+  resolutionNote        String?
+  createdAt             DateTime   @default(now())
+  updatedAt             DateTime   @updatedAt
+
+  @@index([status, createdAt])
+  @@index([reportedUserId])
+  @@map("reports")
+}
+
+model SaathiMessage {
+  id         String   @id @default(cuid())
+  userId     String
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role       String // user | assistant
+  text       String
+  voiceInput Boolean  @default(false)
+  createdAt  DateTime @default(now())
+
+  @@index([userId, createdAt])
+  @@map("saathi_messages")
+}
+
+model SafetyBlock {
+  id            String   @id @default(cuid())
+  blockerId     String
+  blockedUserId String
+  blocker       User     @relation("BlocksMade", fields: [blockerId], references: [id], onDelete: Cascade)
+  blockedUser   User     @relation("BlockedBy", fields: [blockedUserId], references: [id], onDelete: Cascade)
+  reason        String?
+  createdAt     DateTime @default(now())
+
+  @@unique([blockerId, blockedUserId])
+  @@index([blockedUserId])
+  @@map("safety_blocks")
+}
+
+model Story {
+  id                String      @id @default(cuid())
+  userId            String
+  user              User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  mediaType         String // image | video
+  mediaUrl          String
+  mediaBlobPathname String
+  caption           String?
+  expiresAt         DateTime
+  createdAt         DateTime    @default(now())
+
+  views StoryView[]
+
+  @@index([expiresAt])
+  @@index([userId, createdAt(sort: Desc)])
+  @@map("stories")
+}
+
+model StoryView {
+  storyId  String
+  userId   String
+  story    Story    @relation(fields: [storyId], references: [id], onDelete: Cascade)
+  user     User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  viewedAt DateTime @default(now())
+
+  @@id([storyId, userId])
+  @@map("story_views")
+}
+
+model Subscription {
+  id        String    @id @default(cuid())
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  plan      String
+  status    String    @default("pending")
+  startedAt DateTime?
+  expiresAt DateTime?
+  autoRenew Boolean   @default(false)
+  paymentId String?   @unique
+  payment   Payment?  @relation(fields: [paymentId], references: [id], onDelete: SetNull)
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+
+  @@index([status, expiresAt])
+  @@index([userId])
+  @@map("subscriptions")
+}

@@ -1,0 +1,45 @@
+name: Android APK
+on:
+  push:
+    branches: [main]
+    paths: ['mobile/**', '.github/workflows/android.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: android-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: mobile
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: mobile/package-lock.json
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v4
+      - run: npm ci
+      - name: Set versionCode from the run number
+        run: node -e "const f=require('fs'),a=require('./app.json');a.expo.android.versionCode=Number(process.env.GITHUB_RUN_NUMBER);f.writeFileSync('app.json',JSON.stringify(a,null,2))"
+      - run: npx expo prebuild --platform android --no-install
+      - run: ./gradlew assembleRelease -PreactNativeArchitectures=armeabi-v7a,arm64-v8a
+        working-directory: mobile/android
+      - run: cp android/app/build/outputs/apk/release/app-release.apk lik.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: lik-apk
+          path: mobile/lik.apk
+      - name: Publish release
+        if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "android-v${GITHUB_RUN_NUMBER}" lik.apk --target "$GITHUB_SHA" --title "Lik Android build ${GITHUB_RUN_NUMBER}" --notes "Test build from ${GITHUB_SHA}" --latest

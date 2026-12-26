@@ -1,0 +1,44 @@
+name: iOS build
+on:
+  push:
+    branches: [main]
+    paths: ['mobile/**', '.github/workflows/ios.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: macos-26
+    defaults:
+      run:
+        working-directory: mobile
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: mobile/package-lock.json
+      - uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: latest-stable
+      - run: npm ci
+      - run: npx expo prebuild --platform ios --no-install
+      - run: pod install
+        working-directory: mobile/ios
+      - name: Archive (unsigned)
+        working-directory: mobile/ios
+        run: |
+          xcodebuild -workspace Lik.xcworkspace -scheme Lik -configuration Release \
+            -sdk iphoneos -destination 'generic/platform=iOS' -archivePath build/Lik.xcarchive \
+            CODE_SIGNING_ALLOWED=NO archive
+      - name: Package unsigned IPA
+        working-directory: mobile/ios/build
+        run: |
+          mkdir Payload
+          cp -R Lik.xcarchive/Products/Applications/Lik.app Payload/
+          zip -qry Lik-unsigned.ipa Payload
+      - uses: actions/upload-artifact@v4
+        with:
+          name: lik-ios-unsigned
+          path: mobile/ios/build/Lik-unsigned.ipa

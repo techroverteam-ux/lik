@@ -1,0 +1,37 @@
+{
+  "expo": {
+    "name": "Lik",
+    "slug": "lik-mobile",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "light",
+    "backgroundColor": "#F6F2ED",
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.lik.app"
+    },
+    "android": {
+      "package": "com.lik.app",
+      "adaptiveIcon": {
+        "backgroundColor": "#F6F2ED",
+        "foregroundImage": "./assets/android-icon-foreground.png",
+        "monochromeImage": "./assets/android-icon-monochrome.png"
+      }
+    },
+    "web": {
+      "favicon": "./assets/favicon.png"
+    },
+    "plugins": [
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/splash-icon.png",
+          "imageWidth": 180,
+          "resizeMode": "contain",
+          "backgroundColor": "#F6F2ED"
+        }
+      ]
+    ]
+  }
+}

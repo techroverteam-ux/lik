@@ -1,0 +1,308 @@
+{
+  "info": {
+    "name": "Lik API",
+    "description": "Backend API for the Lik dating app. Set base_url, then run Auth > Request OTP and Auth > Verify OTP (dev bypass code 000000 when OTP_DEV_BYPASS_CODE is set and NODE_ENV != production) to populate access_token/refresh_token automatically.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "base_url", "value": "http://localhost:4000/api/v1" },
+    { "key": "root_url", "value": "http://localhost:4000" },
+    { "key": "access_token", "value": "" },
+    { "key": "refresh_token", "value": "" },
+    { "key": "admin_token", "value": "" },
+    { "key": "match_id", "value": "" },
+    { "key": "other_user_id", "value": "" }
+  ],
+  "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{access_token}}", "type": "string" }] },
+  "item": [
+    {
+      "name": "Auth",
+      "item": [
+        {
+          "name": "Request OTP",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{base_url}}/auth/otp/request",
+            "body": { "mode": "raw", "raw": "{\n  \"phone\": \"9876500001\"\n}" }
+          }
+        },
+        {
+          "name": "Verify OTP",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "const data = pm.response.json().data;",
+                  "if (data && data.accessToken) { pm.collectionVariables.set('access_token', data.accessToken); }",
+                  "if (data && data.refreshToken) { pm.collectionVariables.set('refresh_token', data.refreshToken); }"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{base_url}}/auth/otp/verify",
+            "body": { "mode": "raw", "raw": "{\n  \"phone\": \"9876500001\",\n  \"code\": \"000000\",\n  \"device\": { \"platform\": \"android\", \"appVersion\": \"1.0.0\" }\n}" }
+          }
+        },
+        {
+          "name": "Refresh token",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "const data = pm.response.json().data;",
+                  "if (data && data.accessToken) { pm.collectionVariables.set('access_token', data.accessToken); }",
+                  "if (data && data.refreshToken) { pm.collectionVariables.set('refresh_token', data.refreshToken); }"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{base_url}}/auth/refresh",
+            "body": { "mode": "raw", "raw": "{\n  \"refreshToken\": \"{{refresh_token}}\"\n}" }
+          }
+        },
+        { "name": "Logout all devices", "request": { "method": "POST", "url": "{{base_url}}/auth/logout-all" } }
+      ]
+    },
+    {
+      "name": "Onboarding",
+      "item": [
+        {
+          "name": "Basics",
+          "request": {
+            "method": "PUT",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{base_url}}/onboarding/basics",
+            "body": { "mode": "raw", "raw": "{\n  \"name\": \"Aarti\",\n  \"dob\": \"1998-04-12\",\n  \"gender\": \"Woman\",\n  \"showMe\": \"Men\"\n}" }
+          }
+        },
+        {
+          "name": "Location",
+          "request": {
+            "method": "PUT",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{base_url}}/onboarding/location",
+            "body": { "mode": "raw", "raw": "{\n  \"city\": \"Jodhpur\",\n  \"area\": \"Sardarpura\",\n  \"lat\": 26.2967,\n  \"lng\": 73.0181\n}" }
+          }
+        },
+        {
+          "name": "Kundli details",
+          "request": {
+            "method": "PUT",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{base_url}}/onboarding/kundli-details",
+            "body": { "mode": "raw", "raw": "{\n  \"dob\": \"1998-04-12\",\n  \"timeOfBirth\": \"14:30\",\n  \"placeOfBirth\": { \"label\": \"Jodhpur\", \"lat\": 26.2967, \"lng\": 73.0181, \"timezone\": \"Asia/Kolkata\" }\n}" }
+          }
+        },
+        {
+          "name": "KYC consent",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{base_url}}/onboarding/kyc-consent",
+            "body": { "mode": "raw", "raw": "{\n  \"consent\": true\n}" }
+          }
+        },
+        { "name": "Complete onboarding", "request": { "method": "POST", "url": "{{base_url}}/onboarding/complete" } }
+      ]
+    },
+    {
+      "name": "Profile",
+      "item": [
+        { "name": "Get my profile", "request": { "method": "GET", "url": "{{base_url}}/profile/me" } },
+        {
+          "name": "Update bio",
+          "request": {
+            "method": "PATCH",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{base_url}}/profile/me/bio",
+            "body": { "mode": "raw", "raw": "{\n  \"bio\": \"Chai over conversation, always.\"\n}" }
+          }
+        },
+        { "name": "Get public profile", "request": { "method": "GET", "url": "{{base_url}}/profile/{{other_user_id}}" } }
+      ]
+    },
+    {
+      "name": "Media",
+      "item": [
+        {
+          "name": "1. Get upload URL (profile photo)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{base_url}}/media/upload-url",
+            "body": { "mode": "raw", "raw": "{\n  \"kind\": \"profile_photo\",\n  \"contentType\": \"image/jpeg\"\n}" }
+          }
+        },
+        {
+          "name": "2. PUT the file bytes directly to Vercel Blob",
+          "request": {
+            "method": "PUT",
+            "header": [{ "key": "Content-Type", "value": "image/jpeg" }],
+            "url": "{{upload_url_from_step_1}}",
+            "body": { "mode": "file", "file": {} },
+            "description": "Not sent through this API — this goes straight to the uploadUrl returned by step 1, using the headers it specified."
+          }
+        },
+        {
+          "name": "3. Confirm photo",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{base_url}}/media/photos/confirm",
+            "body": { "mode": "raw", "raw": "{\n  \"blobUrl\": \"{{blob_url_from_step_1}}\",\n  \"isPrimary\": true\n}" }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Discover / Likes / Matches",
+      "item": [
+        { "name": "Get discover deck", "request": { "method": "GET", "url": "{{base_url}}/discover/deck?limit=15" } },
+        {
+          "name": "Swipe like",
+          "event": [
+            {
+              "listen": "test",
+              "script": { "exec": ["const data = pm.response.json().data;", "if (data && data.match) { pm.collectionVariables.set('match_id', data.match._id || data.match.id); }"] }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{base_url}}/likes/swipe",
+            "body": { "mode": "raw", "raw": "{\n  \"toUserId\": \"{{other_user_id}}\",\n  \"action\": \"like\"\n}" }
+          }
+        },
+        { "name": "Likes you", "request": { "method": "GET", "url": "{{base_url}}/likes/likes-you" } },
+        { "name": "My matches", "request": { "method": "GET", "url": "{{base_url}}/matches" } }
+      ]
+    },
+    {
+      "name": "Chat",
+      "item": [
+        { "name": "List messages", "request": { "method": "GET", "url": "{{base_url}}/chat/{{match_id}}/messages" } },
+        {
+          "name": "Send text message",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{base_url}}/chat/{{match_id}}/messages",
+            "body": { "mode": "raw", "raw": "{\n  \"type\": \"text\",\n  \"text\": \"Chai this week?\"\n}" }
+          }
+        },
+        { "name": "Mark read", "request": { "method": "POST", "url": "{{base_url}}/chat/{{match_id}}/read" } }
+      ]
+    },
+    {
+      "name": "Kundli",
+      "item": [
+        { "name": "My chart", "request": { "method": "GET", "url": "{{base_url}}/kundli/me" } },
+        { "name": "Match with user (requires active match)", "request": { "method": "GET", "url": "{{base_url}}/kundli/match/{{other_user_id}}" } },
+        { "name": "Love score (fun)", "request": { "method": "GET", "url": "{{base_url}}/kundli/love-score/{{other_user_id}}" } }
+      ]
+    },
+    {
+      "name": "Subscription",
+      "item": [
+        { "name": "Plans", "request": { "method": "GET", "url": "{{base_url}}/subscription/plans" } },
+        { "name": "My subscription", "request": { "method": "GET", "url": "{{base_url}}/subscription/me" } },
+        {
+          "name": "Create order",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{base_url}}/subscription/order",
+            "body": { "mode": "raw", "raw": "{\n  \"plan\": \"gold_monthly\"\n}" }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Safety",
+      "item": [
+        {
+          "name": "Report user",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{base_url}}/safety/report",
+            "body": { "mode": "raw", "raw": "{\n  \"reportedUserId\": \"{{other_user_id}}\",\n  \"reason\": \"fake_profile\",\n  \"details\": \"Photos look stolen from Instagram\"\n}" }
+          }
+        },
+        {
+          "name": "Block user",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{base_url}}/safety/block",
+            "body": { "mode": "raw", "raw": "{\n  \"userId\": \"{{other_user_id}}\"\n}" }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Saathi",
+      "item": [
+        {
+          "name": "Send message",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{base_url}}/saathi/message",
+            "body": { "mode": "raw", "raw": "{\n  \"text\": \"Help me write a bio prompt about weekend travel.\"\n}" }
+          }
+        },
+        { "name": "History", "request": { "method": "GET", "url": "{{base_url}}/saathi/history" } }
+      ]
+    },
+    {
+      "name": "Admin",
+      "item": [
+        {
+          "name": "Login",
+          "event": [
+            {
+              "listen": "test",
+              "script": { "exec": ["const data = pm.response.json().data;", "if (data && data.accessToken) { pm.collectionVariables.set('admin_token', data.accessToken); }"] }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "url": "{{base_url}}/admin/login",
+            "body": { "mode": "raw", "raw": "{\n  \"email\": \"admin@lik.app\",\n  \"password\": \"change-me-immediately\"\n}" }
+          }
+        },
+        {
+          "name": "Moderation queue",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{admin_token}}" }],
+            "url": "{{base_url}}/admin/moderation/queue?status=open"
+          }
+        },
+        {
+          "name": "Stats",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Authorization", "value": "Bearer {{admin_token}}" }],
+            "url": "{{base_url}}/admin/stats"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Health",
+      "item": [{ "name": "Health check", "request": { "method": "GET", "url": "{{root_url}}/health" } }]
+    }
+  ]
+}
